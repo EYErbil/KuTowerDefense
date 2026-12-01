@@ -33,14 +33,15 @@ public sealed record MapDefinition(string Id, string Title, int Width, int Heigh
 
 public sealed record GameDefinition(int FormatVersion, string Id, int StartingGold, int StartingLives,
     MapDefinition Map, TowerDefinition[] Towers, EnemyDefinition[] Enemies, WaveDefinition[] Waves,
-    CombatDefinition? Combat = null, ExpeditionDefinition? Expedition = null)
+    CombatDefinition? Combat = null, ExpeditionDefinition? Expedition = null,
+    SurvivorsDefinition? Survivors = null)
 {
     public GameDefinition Copy() => this with
     {
         Map = Map with { Route = [.. Map.Route], Foundations = [.. Map.Foundations] },
         Towers = [.. Towers], Enemies = [.. Enemies],
         Waves = Waves.Select(w => w with { Groups = [.. w.Groups] }).ToArray(),
-        Combat = Combat?.Copy(), Expedition = Expedition?.Copy()
+        Combat = Combat?.Copy(), Expedition = Expedition?.Copy(), Survivors = Survivors?.Copy()
     };
 
     public void Validate()
@@ -98,7 +99,7 @@ public sealed record GameDefinition(int FormatVersion, string Id, int StartingGo
         }
         var enemyIds = Enemies.Select(e => e.Id).ToHashSet(StringComparer.Ordinal);
         Require(enemyIds.Count == Enemies.Length, "duplicate enemy id");
-        Require(Waves.Length is > 0 and <= 1000, "waves");
+        Require(Waves.Length is > 0 and <= 1000 || Survivors is not null && Waves.Length == 0, "waves");
         for (var i = 0; i < Waves.Length; i++)
         {
             var wave = Waves[i];
@@ -118,5 +119,6 @@ public sealed record GameDefinition(int FormatVersion, string Id, int StartingGo
             Require(wave.HealthPercent is >= 25 and <= 300, $"wave {i + 1}: health percentage");
         }
         ExpeditionContent.Validate(this);
+        SurvivorsContent.Validate(this);
     }
 }

@@ -33,7 +33,6 @@ public sealed partial class Simulation
     public ReadOnlyCollection<EnemyState> Enemies { get; }
     public ReadOnlyCollection<ProjectileState> Projectiles { get; }
     public RunPhase Phase { get; private set; } = RunPhase.Planning;
-    public bool IsPaused { get; private set; }
     public long Tick { get; private set; }
     public ulong Seed { get; }
     public long Gold { get; private set; }
@@ -58,6 +57,7 @@ public sealed partial class Simulation
         branches = (this.definition.Combat?.Branches ?? []).ToDictionary(b => b.Upgrade.Id, StringComparer.Ordinal);
         InitializeEffects();
         InitializeExpedition();
+        InitializeSurvivors();
         Seed = seed;
         this.referenceQueries = referenceQueries;
         spatial = new EnemySpatialIndex(this.definition.Map);
@@ -69,6 +69,7 @@ public sealed partial class Simulation
     public CommandResult Apply(GameCommand command)
     {
         if (Phase is RunPhase.Victory or RunPhase.Defeat) return new(false, "The run has ended. Start a new defense.");
+        if (TryApplySurvivors(command, out var survivorsResult)) return survivorsResult;
         switch (command)
         {
             case PlaceTower placement:
@@ -122,12 +123,12 @@ public sealed partial class Simulation
                     })
                     .OrderBy(s => s.Offset).ThenBy(s => s.Group).ThenBy(s => s.Ordinal).ToArray();
                 PendingSpawns = spawnPlan.Length; nextSpawn = 0;
-                waveStartTick = Tick + 1; Phase = RunPhase.Wave; IsPaused = false;
+                waveStartTick = Tick + 1; Phase = RunPhase.Wave; manualPause = false;
                 Emit(EventKind.WaveStarted, Route.At(0));
                 return new(true, $"Wave {WaveNumber} approaching.");
             case Pause pause:
                 if (Phase != RunPhase.Wave) return new(false, "Pause is available during a wave.");
-                IsPaused = pause.Paused;
+                manualPause = pause.Paused;
                 return new(true, IsPaused ? "Tactical pause — you can still build." : "Defense resumed.");
             case ChooseRelic choice: return ClaimRelic(choice.RelicId);
             case SetChallenge challenge:
@@ -143,7 +144,8 @@ public sealed partial class Simulation
     {
         if (Phase != RunPhase.Wave || IsPaused) return;
         Tick++;
-        while (PendingSpawns > 0 && Tick >= waveStartTick + spawnPlan[nextSpawn].Offset)
+        if (IsSurvivors) StepSurvivorsSpawns();
+        else while (PendingSpawns > 0 && Tick >= waveStartTick + spawnPlan[nextSpawn].Offset)
         {
             var enemy = new EnemyState(nextId++, Route.At(0), spawnPlan[nextSpawn++].Enemy, Tick);
             enemies.Add(enemy); enemyById.Add(enemy.Id, enemy);
@@ -167,6 +169,7 @@ public sealed partial class Simulation
             foreach (var ally in candidates)
                 if (ally.Definition.ShieldRadius == 0) ally.Protectors.Add(escort);
         }
+        if (hero is not null) StepHero();
         foreach (var tower in towers)
         {
             var attack = tower.Definition;
@@ -185,7 +188,7 @@ public sealed partial class Simulation
                 ForkAttack(target.Id, target.Position, tower.Id, attack);
             }
             else projectiles.Add(new ProjectileState(nextId++, tower.Id, target.Id, tower.Position, target.Position, attack));
-            tower.NextFireTick = Tick + attack.CooldownTicks;
+            tower.NextFireTick = Tick + FireCooldown(tower);
         }
         foreach (var projectile in projectiles)
         {
@@ -229,11 +232,13 @@ public sealed partial class Simulation
         }
         foreach (var enemy in enemies) if (!enemy.Alive) enemyById.Remove(enemy.Id);
         enemies.RemoveAll(e => !e.Alive); projectiles.RemoveAll(p => !p.Active);
+        if (hero is not null && Lives > 0) CollectGems();
         if (Lives == 0)
         {
-            Phase = RunPhase.Defeat; IsPaused = false;
+            Phase = RunPhase.Defeat; manualPause = false;
             Emit(EventKind.Defeat, Route.At(Route.Length));
         }
+        else if (IsSurvivors) CheckSurvivorsVictory();
         else if (PendingSpawns == 0 && enemies.Count == 0)
         {
             projectiles.Clear(); burningAreas.Clear(); pendingImpacts.Clear();
@@ -279,7 +284,8 @@ public sealed partial class Simulation
         Emit(EventKind.Hit, enemy.Position, enemy.Id, damage, attack, damageKind: kind);
         if (enemy.Health > 0) return;
         enemy.Alive = false; Kills++; tower.Kills++;
-        Gold += enemy.Definition.Bounty; GoldEarned += enemy.Definition.Bounty;
+        if (IsSurvivors) DropGem(enemy);
+        else { Gold += enemy.Definition.Bounty; GoldEarned += enemy.Definition.Bounty; }
         Emit(EventKind.Killed, enemy.Position, enemy.Id, enemy.Definition.Bounty);
     }
 
@@ -311,6 +317,7 @@ public sealed partial class Simulation
             { writer.Write(p.Id); writer.Write(p.SourceId); writer.Write(p.TargetId); writer.Write(p.Position.X); writer.Write(p.Position.Y); writer.Write(p.AimPosition.X); writer.Write(p.AimPosition.Y); writer.Write(p.Definition.Id); }
             WriteEffects(writer);
             WriteExpedition(writer);
+            WriteSurvivors(writer);
         }
         return Convert.ToHexString(SHA256.HashData(stream.ToArray())).ToLowerInvariant();
     }

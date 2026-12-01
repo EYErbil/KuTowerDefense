@@ -1,7 +1,7 @@
 namespace Redesign.Core;
 
 public enum RunPhase { Planning, Wave, Victory, Defeat }
-public enum EventKind { Built, Sold, Fired, Hit, Killed, Leaked, WaveStarted, WaveCleared, Victory, Defeat, Blast, Upgraded, Reaction, RelicChosen, Healed, Rally, BossEnraged }
+public enum EventKind { Built, Sold, Fired, Hit, Killed, Leaked, WaveStarted, WaveCleared, Victory, Defeat, Blast, Upgraded, Reaction, RelicChosen, Healed, Rally, BossEnraged, XpCollected, LevelUp, CardChosen }
 public readonly record struct GameEvent(long Tick, EventKind Kind, Point Position, int EntityId = 0,
     long Amount = 0, AttackKind Attack = AttackKind.Bolt, Point? Destination = null,
     DamageKind DamageKind = DamageKind.Impact, string? EffectId = null);
@@ -15,6 +15,9 @@ public sealed record StartWave : GameCommand;
 public sealed record Pause(bool Paused) : GameCommand;
 public sealed record ChooseRelic(string RelicId) : GameCommand;
 public sealed record SetChallenge(bool Enabled) : GameCommand;
+/// <summary>Survivors: the hero walks toward this point (drag target). Null stops it.</summary>
+public sealed record MoveHero(Point? Target) : GameCommand;
+public sealed record ChooseCard(string CardId) : GameCommand;
 public sealed record WaveReport(int Wave, int Kills, int Leaks, long DurationTicks, long Income, int ClearGold, bool Challenged, bool ChallengeWon);
 
 public sealed class TowerState(int id, int foundation, Point position, TowerDefinition definition)

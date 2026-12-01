@@ -4,7 +4,7 @@ public sealed partial class Simulation
 {
     private EnemyDefinition WaveEnemy(EnemyDefinition enemy)
     {
-        var percent = definition.Waves[WaveNumber - 1].HealthPercent;
+        var percent = IsSurvivors ? SurvivorsHealthPercent : definition.Waves[WaveNumber - 1].HealthPercent;
         return percent == 100 ? enemy : enemy with { Health = Math.Max(1, (int)Math.Min(int.MaxValue, (long)enemy.Health * percent / 100)) };
     }
     private readonly List<EnemyState> healingCandidates = [];

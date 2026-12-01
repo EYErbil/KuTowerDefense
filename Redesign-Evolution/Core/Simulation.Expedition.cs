@@ -72,6 +72,13 @@ public sealed partial class Simulation
         { MaxLives = (int)Math.Min(int.MaxValue, (long)MaxLives + Math.Max(1, chosen.Power / 2)); Lives = (int)Math.Min(MaxLives, (long)Lives + chosen.Power); }
         foreach (var tower in towers)
             tower.Definition = ApplyRelics(tower.BranchId is { } branch ? branches[branch].Upgrade : towerDefinitions[tower.FamilyId]);
+        RefreshReactionRelics();
+        Emit(EventKind.RelicChosen, Route.At(Route.Length), effectId: chosen.Id);
+        return new(true, $"{chosen.Name} claimed. {chosen.Description}");
+    }
+
+    private void RefreshReactionRelics()
+    {
         foreach (var stats in Reactions)
         {
             var original = definition.Combat!.Reactions.First(r => r.Id == stats.Definition.Id);
@@ -80,8 +87,6 @@ public sealed partial class Simulation
                 if (relic.Kind == RelicKind.LongBurn && original.Effect == ReactionEffect.BurningGround)
                     stats.Definition = stats.Definition with { Radius = stats.Definition.Radius + relic.Radius, DurationTicks = stats.Definition.DurationTicks + relic.Power };
         }
-        Emit(EventKind.RelicChosen, Route.At(Route.Length), effectId: chosen.Id);
-        return new(true, $"{chosen.Name} claimed. {chosen.Description}");
     }
 
     private TowerDefinition ApplyRelics(TowerDefinition spec)

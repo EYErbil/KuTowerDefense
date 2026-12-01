@@ -2,6 +2,8 @@
 
 A new PC tower defense game about elemental reactions and connected defenses. Active implementation: Godot 4.7.2 .NET with independent C# simulation. Course requirements and legacy formats are retired.
 
+**Experimental (`kerm-develop`):** a Vampire Survivors–style mobile mode in `survivors.json`: a hero collects XP gems, level-up cards replace gold. Simulation and bots only so far; see [Survivors mode](docs/SURVIVORS_MODE.md).
+
 ## Play and develop
 
 Windows x64; .NET SDK **10.0.400** and .NET 8 runtime. Setup downloads pinned Godot/tools into ignored `.tools/`, with no global engine installation.
